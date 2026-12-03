@@ -59,3 +59,14 @@ jobs:
 
       - name: Eval gate
         run: chatbot eval --config platform.yaml --offline
+
+      # The guardrail is measured, not assumed: detection on the Turkish attack
+      # corpus AND false positives on the benign controls that contain the same
+      # trigger words.
+      - name: Red team
+        run: chatbot redteam --config platform.yaml --quiet
+
+      # Traces produced by the eval run; both failure modes of a grounded
+      # assistant (answered without evidence / refused with evidence in hand).
+      - name: Abstention SLO
+        run: chatbot slo --config platform.yaml --offline --min-requests 5

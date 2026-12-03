@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chatbot-platform"
-version = "0.2.0"
+version = "0.3.0"
 description = "Reference implementation of a centralized, multi-tenant LLM chatbot platform: gateway, RAG with in-query ACL, guardrails, approvals, eval gate."
 readme = "README.md"
 requires-python = ">=3.10"

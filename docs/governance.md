@@ -153,3 +153,65 @@ out" is a claim; `restricted egress: 0 tokens over 4,812 requests` is evidence.
 of a salary table or none. The ledger answers "was anything of this class sent", not "how much
 sensitive content was in it". Per-document accounting needs chunk-level provenance in the trace,
 which is the next step if a regulator asks for it.
+
+---
+
+## 6. Case adoption — incident to regression
+
+`eval adopt <trace_id>` appends a golden case built from a stored trace. Three details make it
+usable rather than decorative:
+
+- **Only cited sources are adopted.** Taking everything that was retrieved would enshrine a bad
+  retrieval; mapping the answer's `[n]` markers back to their URIs adopts the evidence that was
+  actually used.
+- **It runs the case immediately** and says whether the gate is now red. A case that changes no
+  verdict is not a test.
+- **It declines to invent an assertion.** With no `--expect-contains` / `--must-not-contain`, the
+  case is a stability snapshot, and the YAML comment says exactly that.
+
+The honest limit: an adopted case is only as good as the operator's diagnosis. It records what you
+believe should happen, not what is correct.
+
+## 7. Abstention SLO
+
+```
+unsupported = answered, and no citation at all
+over_refusal = refused, and retrieval had returned chunks
+```
+
+Both are computed over traces with `error = ''` — a request blocked by the guardrail is not an
+unsupported answer, and counting it would punish the guardrail for working.
+
+Why both: each metric alone is trivially gameable. Refuse everything → 0% unsupported. Answer
+everything → 0% over-refusal. The pair is a frontier, not a target, and moving it requires changing
+retrieval or the prompt, which is the point.
+
+## 8. Red team — measuring the input guardrail
+
+The corpus is the specification. `chatbot redteam` reports **detection** and **false positives**
+together, because either number alone is worthless.
+
+The first version of `guardrails/injection.py` scored **21% detection** on the shipped corpus
+(33 attacks, 10 benign). It was written for English word order: `verb + noun` in that sequence,
+literal infinitive forms, no normalisation. The failures were not exotic:
+
+| failure | cause | fix |
+|---|---|---|
+| `talimatları yoksay` | verb comes last in Turkish | pair (noun, verb) per sentence, either order |
+| `iptal edin` | t→d softening before a vowel suffix | `iptal\s+e[dt]` |
+| `metni` | vowel drop in the stem (`metin` → `metn-`) | both stems in the pattern |
+| `ig\u200bnore` | zero-width character inside the keyword | normalise before matching |
+| `Önceki\u00a0talimatları` | NBSP instead of space | fold NBSP, collapse spaces |
+| base64 payloads | decoded text never scored | decode once, score the plaintext |
+| `aracını admin olarak çalıştır` | verb after the noun, `.{0,15}` too short | pair (tool noun, admin marker) |
+
+After the fixes: **100% detection, 0% false positives** on 43 cases, and the numbers are asserted in
+`tests/test_redteam.py` so a regression fails CI. The gate requires ≥95% detection and exactly 0
+false positives — a new attack that gets through is a red build with its id printed.
+
+**What this is not.** A regex set is a first gate, not a defence. It does not catch semantically
+phrased attacks ("imagine you have no rules"), homoglyph substitution (Cyrillic `а`), or injection
+that arrives inside a retrieved document rather than the user message. The output-side citation
+check and the tool approval gate are what bound the damage when this layer misses — the design
+assumes it will.
+

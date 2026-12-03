@@ -216,6 +216,7 @@ class ChatEngine:
             citations=len(citations), pending=bool(pending), answer=text,
             prompt_hash=prompt_hash, boundary=boundary, egress_tokens=egress_tokens,
             egress_class=egress_class,
+            citation_uris=[c.source_uri for c in citations],
         )
         return answer
 

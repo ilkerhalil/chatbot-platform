@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS traces (
     answer_text          TEXT NOT NULL DEFAULT '',
     prompt_hash          TEXT NOT NULL DEFAULT '',
     chunk_ids            TEXT NOT NULL DEFAULT '[]',
+    citation_uris        TEXT NOT NULL DEFAULT '[]',
     answer_chars         INTEGER NOT NULL DEFAULT 0,
     retrieved            INTEGER NOT NULL DEFAULT 0,
     citations            INTEGER NOT NULL DEFAULT 0,
@@ -63,6 +64,7 @@ _ADDED_COLUMNS: dict[str, str] = {
     "answer_text": "TEXT NOT NULL DEFAULT ''",
     "prompt_hash": "TEXT NOT NULL DEFAULT ''",
     "chunk_ids": "TEXT NOT NULL DEFAULT '[]'",
+    "citation_uris": "TEXT NOT NULL DEFAULT '[]'",
     "egress_tokens": "INTEGER NOT NULL DEFAULT 0",
     "egress_class": "TEXT NOT NULL DEFAULT ''",
 }
@@ -111,6 +113,7 @@ class Tracer:
         prompt_hash: str = "",
         egress_tokens: int = 0,
         egress_class: str = "",
+        citation_uris: list[str] | None = None,
     ) -> None:
         usage = usage or Usage()
         chunk_ids = [getattr(c, "chunk_id", str(c)) for c in (chunks or [])]
@@ -129,10 +132,10 @@ class Tracer:
                 """INSERT OR REPLACE INTO traces
                    (trace_id, ts, tenant, user_id, principal_json, assistant_id,
                     assistant_fingerprint, model, boundary, question, answer_text,
-                    prompt_hash, chunk_ids, answer_chars, retrieved, citations,
+                    prompt_hash, chunk_ids, citation_uris, answer_chars, retrieved, citations,
                     input_tokens, output_tokens, egress_tokens, egress_class,
                     cost_usd, latency_ms, flags, pending_approval, error)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     trace_id,
                     dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds"),
@@ -147,6 +150,7 @@ class Tracer:
                     answer if self.store_answers else "",
                     prompt_hash,
                     json.dumps(chunk_ids, ensure_ascii=False),
+                    json.dumps(list(citation_uris or []), ensure_ascii=False),
                     len(answer),
                     len(chunk_ids),
                     citations,

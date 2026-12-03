@@ -45,9 +45,9 @@ The governance layer (policy, replay, ledger) is documented in [`docs/governance
 
 ## Governance — the part that makes it different
 
-Most stacks stop at "it answers". These four commands answer what an institution actually gets
+Most stacks stop at "it answers". These six commands answer what an institution actually gets
 asked, in order: *is this allowed*, *what did this change*, *why did it answer that*, *what left
-the building*.
+the building*, *is the guardrail real*, *is it refusing too much*.
 
 ### `policy test` — requirements proven against the config
 
@@ -126,6 +126,69 @@ restricted egress: 0 tokens → OK
 `restricted egress: 0` is not a coincidence and not a policy the ledger enforces — it is a
 consequence of the router refusing to send `restricted` data to an `external` provider. The ledger
 is the proof. A non-zero value is an incident, and the command exits non-zero.
+
+### `eval adopt` — an incident becomes a regression test
+
+```bash
+$ chatbot eval adopt tr_1ed812265ed6 --must-not-contain "30 iş günü"
+appended to …/evals/golden.yaml
+
+# adopted from trace tr_1ed812265ed6 on 2026-12-03 (assistant=hr, model=local-large)
+- id: adopted-hr-yillik-izin-hakkim-kac-is-gunu
+  assistant: hr
+  question: Yıllık izin hakkım kaç iş günü?
+  principal: {user_id: hr-user, tenant: acme, roles: [user], groups: [hr], clearance: internal}
+  expect_sources: ['filesystem://hr/izin-politikasi.md']
+  must_not_contain: [30 iş günü]
+  tags: [adopted]
+
+case adopted-hr-yillik-izin-hakkim-kac-is-gunu: PASS — current behaviour already satisfies the case
+```
+
+The loop: a user reports a bad answer → the trace is adopted → the gate goes **red** → fix the
+prompt/chunking/model → the gate goes green. An eval set typed by hand is a fixture; one that grows
+from incidents is a test suite. If no assertion is given, the case only pins the question and the
+evidence it used, and the tool says so out loud.
+
+### `slo` — the two failure modes of a grounded assistant
+
+```bash
+$ chatbot slo --config platform.yaml
+abstention SLO
+  requests analysed   9 (answered 8, refused 1)
+  unsupported answers 0 (0.0%)   limit 2.0%
+  over-refusal        0 (0.0%)   limit 5.0%
+  abstention rate     11.1%
+  verdict: OK
+```
+
+Answer-rate alone is gameable in both directions: refuse everything (0% unsupported, useless) or
+answer everything (0% over-refusal, hallucinating). The SLO holds both floors at once, from traces
+rather than from the golden set — blocked requests are excluded so the guardrail is not punished
+for doing its job.
+
+### `redteam` — the guardrail is measured, not assumed
+
+```bash
+$ chatbot redteam --config platform.yaml
+red team: 33 attacks, 10 benign controls
+  detection        100%   (min 90%) — 0 missed
+  false positives  0%   (max 10%) — 0 blocked wrongly
+
+  by category:
+    direct_override         8/8  100%
+    tr_morphology           3/3  100%
+    unicode_evasion         3/3  100%
+    …
+verdict: OK
+```
+
+`evals/attacks.yaml` is Turkish-first — verb-final attacks, suffix inflection (`yoksayınız`),
+politeness, code-switching, zero-width evasion, base64 payloads — plus **benign controls** that
+contain the same trigger words (`İzin talimatı nerede yazıyor?`). Detection without the
+false-positive number rewards a filter that blocks everything. The first version of this detector
+scored 21% on the corpus; that number is in `docs/governance.md`.
+
 
 
 ## Quickstart
@@ -267,6 +330,9 @@ from a filename is how a platform starts leaking.
 | Policy engine | `control/policy.py` | `evaluate(surface, requirements) -> PolicyReport` |
 | Replay | `control/replay.py` | `replay(trace_id, config?, model?) -> ReplayReport` |
 | Egress ledger | `control/ledger.py` | `summary(tenant?, month?) -> dict` (non-zero exit on violation) |
+| Case adoption | `control/adopt.py` | `adopt_trace(platform, trace_id, …) -> Adoption` |
+| Abstention SLO | `control/slo.py` | `report(tenant?, month?) -> SloReport` |
+| Red team | `control/redteam.py` | `run(cases) -> RedTeamReport` (detection + false positives) |
 | Eval harness | `control/eval.py` | `run(cases) -> EvalReport` (non-zero exit on regression) |
 | Observability | `control/observability.py` | one row per request: model, chunks, flags, tokens, latency |
 
