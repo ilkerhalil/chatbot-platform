@@ -375,6 +375,12 @@ class Change:
         }
 
 
+def _md_cell(value: str) -> str:
+    """Keep a value inside a markdown table cell."""
+    text = str(value).replace("|", "\\|").replace("\n", " ")
+    return text if len(text) <= 120 else text[:117] + "…"
+
+
 @dataclass
 class PolicyDiff:
     changes: list[Change] = field(default_factory=list)
@@ -402,6 +408,31 @@ class PolicyDiff:
             "narrowing": len(self.narrowing),
             "changes": [c.to_dict() for c in self.changes],
         }
+
+    def render_markdown(self) -> str:
+        """PR-comment form: a table, because that is what a reviewer scans."""
+        head = f"**Policy diff** `{self.base_ref}` → `{self.head_ref}`"
+        if not self.changes:
+            return (
+                f"{head}\n\nNo change to the security surface — reach, tool gates, "
+                f"guardrails, quota and auth are identical.\n"
+            )
+        rows = ["| | change | before | after |", "|---|---|---|---|"]
+        for change in sorted(self.changes, key=lambda c: (c.area, c.subject)):
+            rows.append(
+                "| {marker} | `{area}:{subject}` | {before} | {after} |".format(
+                    marker="⚠️" if change.risky else "",
+                    area=change.area,
+                    subject=_md_cell(change.subject),
+                    before=_md_cell(change.before or "∅"),
+                    after=_md_cell(change.after or "∅"),
+                )
+            )
+        verdict = "**REVIEW REQUIRED**" if not self.ok else "no widening"
+        summary = (
+            f"**{len(self.widening)} widening, {len(self.narrowing)} narrowing** — {verdict}"
+        )
+        return f"{head}\n\n" + "\n".join(rows) + f"\n\n{summary}\n"
 
     def render(self) -> str:
         if not self.changes:

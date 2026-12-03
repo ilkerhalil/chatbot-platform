@@ -9,6 +9,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  pull-requests: write   # the policy diff is posted as a PR comment
+
 jobs:
   test:
     name: py${{ matrix.python-version }}
@@ -48,11 +52,16 @@ jobs:
       - name: Policy test
         run: chatbot policy test --config platform.yaml
 
-      # On a PR, prove the change does not widen the security surface
-      # (new reach for a data class, a weakened guardrail, a removed approval).
-      - name: Policy diff
+      # On a PR, prove the change does not widen the security surface and post
+      # the result as a sticky comment. The script exits non-zero on widening,
+      # so the check still blocks — the comment is for the human, the exit code
+      # is for the merge button.
+      - name: Policy diff (PR comment)
         if: github.event_name == 'pull_request'
-        run: chatbot policy diff --base "origin/${{ github.base_ref }}" --fail-on-widening
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: ./scripts/policy_diff_comment.sh
 
       - name: Ingest demo corpus
         run: chatbot ingest --config platform.yaml --offline

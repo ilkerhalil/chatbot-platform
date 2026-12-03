@@ -197,8 +197,10 @@ def cmd_policy_diff(args) -> int:
     base = build_surface(base_config)
     diff = diff_surfaces(base, head)
     diff.base_ref, diff.head_ref = args.base, "working tree"
-    if args.json:
+    if args.json or getattr(args, "format", "text") == "json":
         print(json.dumps(diff.to_dict(), ensure_ascii=False, indent=2))
+    elif getattr(args, "format", "text") == "markdown":
+        print(diff.render_markdown())
     else:
         print(diff.render())
     if args.fail_on_widening and not diff.ok:
@@ -413,6 +415,8 @@ def build_parser() -> argparse.ArgumentParser:
     pd = policy_sub.add_parser("diff", help="classify what a change does to the surface")
     common(pd)
     pd.add_argument("--base", default="origin/main")
+    pd.add_argument("--format", choices=("text", "markdown", "json"), default="text",
+                    help="markdown is meant for a PR comment")
     pd.add_argument("--json", action="store_true")
     pd.add_argument("--fail-on-widening", action="store_true")
     pd.set_defaults(func=cmd_policy_diff)
