@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -118,12 +119,18 @@ def test_guardrail_weakening_is_widening(tmp_path) -> None:
 
 
 def test_guardrail_strengthening_is_narrowing(tmp_path) -> None:
+    """Never encode a config literal in a test: the floor is tuned over time.
+
+    The first version of this test hard-coded `min_grounding: 0.10`, so the day
+    someone changed the shipped value the test silently compared a surface with
+    itself and failed in CI instead of here.
+    """
     base = build_surface(ROOT / "platform.yaml")
     strict = build_surface(
         _project(
             tmp_path,
-            assistant_edit=lambda name, text: text.replace(
-                "  min_grounding: 0.10", "  min_grounding: 0.40"
+            assistant_edit=lambda name, text: re.sub(
+                r"min_grounding: [0-9.]+", "min_grounding: 0.95", text, count=1
             ) if name == "hr.yaml" else text,
         )
     )
