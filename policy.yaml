@@ -1,0 +1,72 @@
+# Governance policy — requirements the configuration must satisfy.
+#
+# `chatbot policy test` evaluates these against platform.yaml + assistants/*.yaml.
+# `chatbot policy diff --base <ref>` classifies what a change does to the surface.
+#
+# A requirement is a `check` plus `params`. Adding a rule is a YAML edit; adding a
+# new *kind* of rule is one function in control/policy.py.
+
+version: 1
+environment: development    # development | staging | production
+
+requirements:
+  # — reachability -----------------------------------------------------------
+  - id: restricted-stays-on-prem
+    check: data_class_boundary
+    severity: error
+    description: restricted veri yalnızca kurum içinde çalışan modelde işlenebilir
+    params:
+      classes: [restricted]
+      boundaries: [on_prem]
+
+  - id: external-models-capped-at-internal
+    check: model_scope_cap
+    severity: error
+    description: dış sağlayıcıya giden model restricted ilan edemez
+    params:
+      boundary: external
+      max_class: internal
+
+  - id: every-assistant-has-a-model
+    check: assistant_data_class_servable
+    severity: error
+    params: {}
+
+  - id: fallback-targets-exist
+    check: fallback_resolves
+    severity: warning
+    params: {}
+
+  # — assistant guardrails ---------------------------------------------------
+  - id: assistants-ground-their-answers
+    check: assistant_guardrails
+    severity: error
+    description: her asistan atıf zorunluluğu ve PII politikası taşımalı
+    params:
+      require_citations: true
+      pii_mode_in: [redact, block]
+      min_grounding_gte: 0.10
+
+  # — actions ----------------------------------------------------------------
+  - id: side-effects-need-approval
+    check: tool_gate
+    severity: error
+    description: yazan her tool onay kapısı arkasında olmalı
+    params:
+      side_effect: true
+      requires_approval: true
+      allowed_roles_min: 0
+
+  # — operations -------------------------------------------------------------
+  - id: quota-configured
+    check: quota_present
+    severity: error
+    params:
+      min_daily_tokens: 10000
+
+  - id: no-dev-auth-in-production
+    check: auth_mode
+    severity: error
+    description: üretimde statik token / dev kimlik doğrulaması kullanılamaz
+    params:
+      forbid: [static_tokens, dev]

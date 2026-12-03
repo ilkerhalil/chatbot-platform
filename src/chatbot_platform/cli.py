@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .control.eval import Evaluator, check_assistants_exist, load_cases
+from .control.ledger import EgressLedger
+from .control.ledger import render as render_ledger
 from .control.models import describe
+from .control.policy import build_surface, diff_surfaces, evaluate, load_policy
+from .control.replay import Replayer, load_replay_config
 from .errors import ChatbotError, GuardrailBlocked
 from .identity.auth import DevAuthenticator
 from .models import Principal
@@ -128,6 +134,89 @@ def cmd_models(args) -> int:
     return 0
 
 
+def cmd_policy_test(args) -> int:
+    config_path = Path(args.config).expanduser().resolve()
+    surface = build_surface(config_path)
+    policy_path = Path(args.policy or (surface.config.get("policy") or "policy.yaml"))
+    if not policy_path.is_absolute():
+        policy_path = config_path.parent / policy_path
+    report = evaluate(surface, load_policy(policy_path))
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"policy: {policy_path}")
+        print(report.render())
+    return 0 if report.ok else 1
+
+
+def cmd_policy_diff(args) -> int:
+    head = build_surface(Path(args.config).expanduser().resolve())
+    base_config = _materialize_ref(args.base, args.config)
+    base = build_surface(base_config)
+    diff = diff_surfaces(base, head)
+    diff.base_ref, diff.head_ref = args.base, "working tree"
+    if args.json:
+        print(json.dumps(diff.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(diff.render())
+    if args.fail_on_widening and not diff.ok:
+        return 1
+    return 0
+
+
+def cmd_replay(args) -> int:
+    platform = _platform(args)
+    config = load_replay_config(args.against) if args.against else None
+    report = Replayer(platform).replay(
+        args.trace_id,
+        config=config,
+        model=args.model,
+        use_current_config=args.current,
+    )
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(report.render())
+    platform.close()
+    return 0
+
+
+def cmd_ledger(args) -> int:
+    platform = _platform(args)
+    ledger = EgressLedger(platform.db_path)
+    rows = ledger.rows(tenant=args.tenant, month=args.month)
+    summary = ledger.summary(tenant=args.tenant, month=args.month)
+    if args.json:
+        print(json.dumps(
+            {"summary": summary, "rows": [r.to_dict() for r in rows]},
+            ensure_ascii=False, indent=2,
+        ))
+    else:
+        print(render_ledger(rows, summary))
+    ledger.close()
+    platform.close()
+    # A non-zero restricted egress is an incident, not a statistic.
+    return 0 if summary["restricted_egress"] == 0 else 1
+
+
+def _materialize_ref(ref: str, config_path: str) -> Path:
+    """Export a git revision to a temp dir so its config can be evaluated."""
+    repo_root = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+    )
+    if repo_root.returncode != 0:
+        raise ChatbotError(f"not a git repository: {repo_root.stderr.strip()}")
+    root = Path(repo_root.stdout.strip())
+    target = Path(tempfile.mkdtemp(prefix="policy-base-"))
+    archive = subprocess.Popen(["git", "archive", ref], cwd=root, stdout=subprocess.PIPE)
+    extract = subprocess.run(["tar", "-x", "-C", str(target)], stdin=archive.stdout, cwd=root)
+    archive.wait()
+    if archive.returncode != 0 or extract.returncode != 0:
+        raise ChatbotError(f"could not materialise {ref!r} (is the ref fetchable?)")
+    relative = Path(config_path).expanduser().resolve().relative_to(root)
+    return target / relative
+
+
 def cmd_stats(args) -> int:
     platform = _platform(args)
     print(json.dumps(
@@ -211,6 +300,38 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("models", help="print the model registry")
     common(p)
     p.set_defaults(func=cmd_models)
+
+    p = sub.add_parser("policy", help="governance policy commands")
+    policy_sub = p.add_subparsers(dest="policy_command", required=True)
+
+    pt = policy_sub.add_parser("test", help="evaluate requirements against the config")
+    common(pt)
+    pt.add_argument("--policy", default=None)
+    pt.add_argument("--json", action="store_true")
+    pt.set_defaults(func=cmd_policy_test)
+
+    pd = policy_sub.add_parser("diff", help="classify what a change does to the surface")
+    common(pd)
+    pd.add_argument("--base", default="origin/main")
+    pd.add_argument("--json", action="store_true")
+    pd.add_argument("--fail-on-widening", action="store_true")
+    pd.set_defaults(func=cmd_policy_diff)
+
+    p = sub.add_parser("replay", help="re-run a stored trace and diff the behaviour")
+    common(p)
+    p.add_argument("trace_id")
+    p.add_argument("--against", default=None, help="assistant YAML to replay against")
+    p.add_argument("--model", default=None, help="pin a model for the replay")
+    p.add_argument("--current", action="store_true", help="use the current config, not the snapshot")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_replay)
+
+    p = sub.add_parser("ledger", help="external egress ledger")
+    common(p)
+    p.add_argument("--tenant", default=None)
+    p.add_argument("--month", default=None, help="YYYY-MM")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_ledger)
 
     p = sub.add_parser("stats", help="trace and knowledge statistics")
     common(p)

@@ -11,9 +11,12 @@ from chatbot_platform.gateway.router import ModelRegistry, ModelSpec, Router
 def _registry() -> ModelRegistry:
     return ModelRegistry.from_list(
         [
-            {"name": "cloud", "tier": "standard", "data_scope": ["public", "internal"]},
-            {"name": "onprem-eco", "tier": "economy", "data_scope": ["public", "internal", "restricted"]},
-            {"name": "onprem-std", "tier": "standard", "data_scope": ["public", "internal", "restricted"]},
+            {"name": "cloud", "tier": "standard", "data_scope": ["public", "internal"],
+             "boundary": "external"},
+            {"name": "onprem-eco", "tier": "economy", "boundary": "on_prem",
+             "data_scope": ["public", "internal", "restricted"]},
+            {"name": "onprem-std", "tier": "standard", "boundary": "on_prem",
+             "data_scope": ["public", "internal", "restricted"]},
         ]
     )
 
@@ -40,11 +43,44 @@ def test_fallback_chain_is_filtered_by_data_class() -> None:
 
 def test_missing_scope_raises_rather_than_downgrading() -> None:
     registry = ModelRegistry.from_list(
-        [{"name": "cloud-only", "tier": "standard", "data_scope": ["public"]}]
+        [{"name": "cloud-only", "tier": "standard", "data_scope": ["public"],
+          "boundary": "external"}]
     )
     router = Router(registry)
     with pytest.raises(NoEligibleModel):
         router.route("restricted", "standard")
+
+
+def test_external_boundary_blocks_restricted_even_when_scope_declares_it() -> None:
+    """Declared scope is not enough: the boundary must satisfy the class."""
+    registry = ModelRegistry.from_list(
+        [{"name": "cloud-liar", "tier": "standard", "boundary": "external",
+          "data_scope": ["public", "internal", "restricted"]}]
+    )
+    router = Router(registry)
+    assert router.route("internal", "standard").model == "cloud-liar"
+    with pytest.raises(NoEligibleModel):
+        router.route("restricted", "standard")
+
+
+def test_undeclared_provider_defaults_to_external() -> None:
+    from chatbot_platform.control.models import load_model_registry
+
+    registry = load_model_registry(
+        [{"name": "m", "provider": "mystery", "data_scope": ["restricted"]}],
+        providers={"mystery": {"base_url": "http://x"}},
+    )
+    assert registry.get("m").boundary == "external"
+    with pytest.raises(NoEligibleModel):
+        Router(registry).route("restricted", "standard")
+
+
+def test_pin_refuses_an_unreachable_model() -> None:
+    """Replay must not be able to widen the boundary it is replaying."""
+    router = Router(_registry())
+    with pytest.raises(NoEligibleModel):
+        router.pin("cloud", "restricted")
+    assert router.pin("cloud", "internal").model == "cloud"
 
 
 def test_tenant_override_respects_scope() -> None:

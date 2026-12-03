@@ -20,6 +20,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # policy diff needs the base branch history
 
       - uses: actions/setup-python@v5
         with:
@@ -41,6 +43,16 @@ jobs:
       # golden set, this step fails and the PR cannot merge.
       - name: Config check
         run: chatbot config-check --config platform.yaml --offline
+
+      # Governance gate: the declared requirements must hold for this config.
+      - name: Policy test
+        run: chatbot policy test --config platform.yaml
+
+      # On a PR, prove the change does not widen the security surface
+      # (new reach for a data class, a weakened guardrail, a removed approval).
+      - name: Policy diff
+        if: github.event_name == 'pull_request'
+        run: chatbot policy diff --base "origin/${{ github.base_ref }}" --fail-on-widening
 
       - name: Ingest demo corpus
         run: chatbot ingest --config platform.yaml --offline

@@ -36,6 +36,18 @@ class GuardrailConfig:
     max_input_tokens: int = 4_000
     max_output_tokens: int = 600
 
+    def __post_init__(self) -> None:
+        # `pii_mode: off` is parsed by YAML 1.1 as the boolean False. Coerce it,
+        # because the alternative is a validation error that reads like a typo.
+        if isinstance(self.pii_mode, bool):
+            if self.pii_mode is False:
+                self.pii_mode = "off"
+            else:
+                raise ConfigError(
+                    "guardrails.pii_mode: YAML parsed this as a boolean; quote the value "
+                    '(pii_mode: "off")'
+                )
+
 
 @dataclass
 class AssistantConfig:
@@ -79,6 +91,20 @@ class AssistantConfig:
         data = asdict(self)
         data["fingerprint"] = self.fingerprint()
         return data
+
+    @classmethod
+    def from_dict(cls, data: dict, source: str = "") -> AssistantConfig:
+        """Inverse of `to_dict` — used to rehydrate a stored config snapshot."""
+        payload = dict(data)
+        payload.pop("_comment", None)
+        payload.pop("fingerprint", None)
+        knowledge = KnowledgeConfig(**payload.pop("knowledge", {}) or {})
+        guardrails = GuardrailConfig(**payload.pop("guardrails", {}) or {})
+        known = {f for f in cls.__dataclass_fields__ if f not in {"knowledge", "guardrails"}}
+        unknown = set(payload) - known
+        if unknown:
+            raise ConfigError(f"{source or 'config'}: unknown keys {sorted(unknown)}")
+        return cls(knowledge=knowledge, guardrails=guardrails, **payload)
 
 
 class AssistantRegistry:
@@ -138,12 +164,4 @@ def _read(path: Path) -> dict:
 
 
 def load_assistant_file(path: str | Path) -> AssistantConfig:
-    data = _read(Path(path))
-    data.pop("_comment", None)
-    knowledge = KnowledgeConfig(**data.pop("knowledge", {}))
-    guardrails = GuardrailConfig(**data.pop("guardrails", {}))
-    known = {f for f in AssistantConfig.__dataclass_fields__ if f not in {"knowledge", "guardrails"}}
-    unknown = set(data) - known
-    if unknown:
-        raise ConfigError(f"{path}: unknown keys {sorted(unknown)}")
-    return AssistantConfig(knowledge=knowledge, guardrails=guardrails, **data)
+    return AssistantConfig.from_dict(_read(Path(path)), source=str(path))

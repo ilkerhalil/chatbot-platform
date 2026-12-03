@@ -8,8 +8,10 @@
 name: demo-platform
 db_path: var/chatbot.db
 store_questions: true
+store_answers: true
 
 assistants_dir: assistants
+policy: policy.yaml
 
 knowledge:
   root: knowledge
@@ -52,10 +54,14 @@ providers:
     base_url: http://127.0.0.1:8000/v1
     api_key_env: LOCAL_LLM_KEY
     timeout: 120
+    # Where this endpoint runs. `on_prem` is the only boundary allowed to receive
+    # `restricted` data; anything undeclared defaults to `external`.
+    boundary: on_prem
   openai:
     base_url: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
     timeout: 60
+    boundary: external
 
 routing:
   fallback: [local-large]

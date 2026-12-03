@@ -23,6 +23,7 @@ lint:
 
 gate:
 	$(PY) -m chatbot_platform.cli config-check --config $(CFG) --offline
+	$(PY) -m chatbot_platform.cli policy test  --config $(CFG)
 	$(PY) -m chatbot_platform.cli ingest      --config $(CFG) --offline
 	$(PY) -m chatbot_platform.cli eval        --config $(CFG) --offline
 

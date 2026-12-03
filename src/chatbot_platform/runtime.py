@@ -79,7 +79,8 @@ class Platform:
         Path(resolved_db).parent.mkdir(parents=True, exist_ok=True)
 
         assistants = AssistantRegistry.from_dir(_resolve(root, config["assistants_dir"]))
-        models = load_model_registry(config["models"])
+        providers = dict(config.get("providers") or {})
+        models = load_model_registry(config["models"], providers)
         assert_scope_coverage(models, list(config.get("require_scopes") or []))
 
         routing = config.get("routing") or {}
@@ -89,7 +90,6 @@ class Platform:
             tenant_overrides=dict(routing.get("tenant_overrides") or {}),
         )
 
-        providers = dict(config.get("providers") or {})
         endpoints = EndpointPool(providers)
         if offline:
             fake = FakeClient()
@@ -110,7 +110,11 @@ class Platform:
             daily_token_budget=int(quota_cfg.get("daily_token_budget", 200_000)),
             request_token_limit=int(quota_cfg.get("request_token_limit", 8_000)),
         )
-        tracer = Tracer(resolved_db, store_questions=bool(config.get("store_questions", True)))
+        tracer = Tracer(
+            resolved_db,
+            store_questions=bool(config.get("store_questions", True)),
+            store_answers=bool(config.get("store_answers", True)),
+        )
 
         engine = ChatEngine(
             assistants=assistants,

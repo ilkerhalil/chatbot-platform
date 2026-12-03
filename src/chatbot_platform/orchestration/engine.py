@@ -6,6 +6,7 @@ Deliberate non-goals: no agent framework, no graph DSL. The control flow here is
 
 from __future__ import annotations
 
+import hashlib
 import time
 import uuid
 from dataclasses import dataclass
@@ -49,10 +50,23 @@ class ChatEngine:
         message: str,
         principal: Principal,
         history: list[Message] | None = None,
+        config_override: AssistantConfig | None = None,
+        model_override: str | None = None,
     ) -> Answer:
-        cfg = self.assistants.get(assistant_id)
+        """Run one request.
+
+        `config_override` and `model_override` exist for replay/A-B runs. They are
+        not a bypass: a pinned model still has to be reachable for the effective
+        data class, so a replay cannot widen the boundary it is replaying.
+        """
+        cfg = config_override if config_override is not None else self.assistants.get(assistant_id)
         if not cfg.enabled:
             raise ConfigError(f"assistant {assistant_id!r} is disabled")
+
+        if self.tracer is not None:
+            # Store the exact configuration so this trace stays explainable and
+            # replayable after the YAML has moved on.
+            self.tracer.save_config(cfg.fingerprint(), cfg.id, cfg.to_dict())
 
         trace_id = f"tr_{uuid.uuid4().hex[:12]}"
         started = time.perf_counter()
@@ -94,6 +108,10 @@ class ChatEngine:
         decision = self.router.route(
             effective_class, cfg.tier, principal.tenant, extra_fallback=cfg.fallback
         )
+        if model_override:
+            decision = self.router.pin(
+                model_override, effective_class, reason=f"pinned: {model_override}"
+            )
         candidates = list(decision.candidates)
         model_name = decision.model
         route_reason = decision.reason
@@ -114,6 +132,7 @@ class ChatEngine:
             )
         if self.quota is not None:
             self.quota.check(principal, prompt_tokens + cfg.guardrails.max_output_tokens)
+        prompt_hash = _hash_prompt(messages)
 
         # 5. model call with fallback across the eligible chain
         tools_schema = None
@@ -187,10 +206,16 @@ class ChatEngine:
             retrieved=len(retrieved),
             route_reason=route_reason,
         )
+        # Egress accounting: how much of what class actually left the boundary.
+        boundary = self.router.registry.get(model_name).boundary
+        egress_tokens = usage.input_tokens if boundary == "external" else 0
+        egress_class = effective_class if boundary == "external" else ""
         self._trace(
             trace_id, cfg, principal, message, model_name, retrieved,
             flags=answer.guard_flags, usage=usage, latency_ms=(time.perf_counter() - started) * 1000,
-            citations=len(citations), pending=bool(pending),
+            citations=len(citations), pending=bool(pending), answer=text,
+            prompt_hash=prompt_hash, boundary=boundary, egress_tokens=egress_tokens,
+            egress_class=egress_class,
         )
         return answer
 
@@ -242,6 +267,7 @@ class ChatEngine:
             principal=principal,
             question=question,
             model=model,
+            chunks=chunks,
             **kwargs,
         )
 
@@ -253,3 +279,13 @@ def execute_approval(approvals: ApprovalStore, tools: ToolRegistry, approval_id:
     output = tools.execute(record.tool, record.arguments, record.principal())
     decided = approvals.decide(approval_id, True, actor, result=str(output))
     return {"approval": decided.to_dict(), "output": output}
+
+
+def _hash_prompt(messages: list[Message]) -> str:
+    """Stable fingerprint of the assembled prompt (role + content, in order).
+
+    Lets a replay answer "was the prompt even the same?" before it compares the
+    answers — most regressions show up here first.
+    """
+    joined = "\n\x00".join(f"{m.role}:{m.content}" for m in messages)
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]

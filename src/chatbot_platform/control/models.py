@@ -14,8 +14,21 @@ from ..gateway.pricing import PRICES
 from ..gateway.router import ModelRegistry, ModelSpec
 
 
-def load_model_registry(items: list[dict[str, Any]]) -> ModelRegistry:
-    registry = ModelRegistry.from_list(items)
+def load_model_registry(
+    items: list[dict[str, Any]], providers: dict[str, dict[str, Any]] | None = None
+) -> ModelRegistry:
+    providers = providers or {}
+    resolved: list[dict[str, Any]] = []
+    for raw in items:
+        item = dict(raw)
+        provider = providers.get(item.get("provider", "openai")) or {}
+        # Explicit value wins; otherwise inherit the provider's boundary. The
+        # ModelSpec default ("external") is the fail-closed fallback, so an
+        # undeclared provider can never receive restricted data.
+        item.setdefault("boundary", provider.get("boundary", "external"))
+        resolved.append(item)
+
+    registry = ModelRegistry.from_list(resolved)
     for spec in registry.specs.values():
         if spec.name not in PRICES and (spec.price_input_per_1m or spec.price_output_per_1m):
             PRICES[spec.name] = (spec.price_input_per_1m, spec.price_output_per_1m)
@@ -30,6 +43,7 @@ def describe(registry: ModelRegistry) -> list[dict[str, Any]]:
             {
                 "model": name,
                 "provider": spec.provider,
+                "boundary": spec.boundary,
                 "tier": spec.tier,
                 "data_scope": list(spec.data_scope),
                 "context_window": spec.context_window,
@@ -41,10 +55,15 @@ def describe(registry: ModelRegistry) -> list[dict[str, Any]]:
 
 
 def validate_scope_coverage(registry: ModelRegistry, required: list[str]) -> list[str]:
-    """Every data class the platform claims to serve must have a model."""
+    """Every data class the platform claims to serve must have a **reachable** model.
+
+    `reachable`, not `eligible`: a model that declares `restricted` but runs on an
+    external provider does not count. That misconfiguration is exactly what this
+    check exists to catch before a request does.
+    """
     missing = []
     for cls in required:
-        if not registry.eligible(cls):
+        if not registry.reachable(cls):
             missing.append(cls)
     return missing
 
@@ -53,5 +72,7 @@ def assert_scope_coverage(registry: ModelRegistry, required: list[str]) -> None:
     missing = validate_scope_coverage(registry, required)
     if missing:
         raise ConfigError(
-            "no model is registered for data class(es): " + ", ".join(missing)
+            "no reachable model for data class(es): "
+            + ", ".join(missing)
+            + " (a model must declare the class AND run on a boundary that class allows)"
         )

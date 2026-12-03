@@ -28,7 +28,7 @@ break it:
 | # | Invariant | Enforced in | Test |
 |---|---|---|---|
 | 1 | **The gateway is never bypassed.** No application talks to a model endpoint directly. | `gateway/` — single `LLMClient` surface | `tests/test_routing.py` |
-| 2 | **Routing follows the data class.** A `restricted` request can never reach a model that is not declared for `restricted` — including via fallback. | `gateway/router.py` | `test_restricted_never_reaches_cloud_model` |
+| 2 | **Routing follows the data class.** A `restricted` request can never reach a model that is not declared for `restricted`, or that runs on an `external` boundary — including via fallback. | `gateway/router.py` | `test_restricted_never_reaches_cloud_model` |
 | 3 | **Authorization is a `WHERE` clause.** ACL filtering happens *inside* the retrieval query, never after it. | `knowledge/store.py` | `tests/test_acl.py` |
 | 4 | **Platform + configuration, not one chatbot.** An assistant is a versioned file with a fingerprint. | `control/registry.py` | `tests/test_config.py` |
 | 5 | **Eval is the publish gate.** A prompt, model or chunking change that regresses the golden set fails CI. | `control/eval.py` | `tests/test_eval_gate.py` |
@@ -41,6 +41,92 @@ Two planes. The **data plane** is the request path; the **control plane** never 
 feeds it (dashed arrows: configuration in, eval verdict out).
 
 Full write-up, including what is deliberately *not* implemented: [`docs/architecture.md`](docs/architecture.md).
+The governance layer (policy, replay, ledger) is documented in [`docs/governance.md`](docs/governance.md).
+
+## Governance — the part that makes it different
+
+Most stacks stop at "it answers". These four commands answer what an institution actually gets
+asked, in order: *is this allowed*, *what did this change*, *why did it answer that*, *what left
+the building*.
+
+### `policy test` — requirements proven against the config
+
+```bash
+$ chatbot policy test --config platform.yaml
+policy: policy.yaml
+[PASS   ] restricted-stays-on-prem           data_class_boundary
+[PASS   ] external-models-capped-at-internal model_scope_cap
+[PASS   ] side-effects-need-approval         tool_gate
+...
+8/8 requirements met — 0 error(s), 0 warning(s)
+verdict: PASS
+```
+
+`policy.yaml` is data, not code: a requirement is a `check` plus `params`, so adding a rule is a
+YAML edit and adding a *kind* of rule is one function.
+
+### `policy diff` — what a change does to the security surface
+
+A boundary flip or a weakened guardrail is invisible in a normal code review. This is a
+`terraform plan` for reach:
+
+```bash
+$ chatbot policy diff --base origin/main
+policy diff origin/main..working tree
+
+  ~ guardrail:hr.pii_mode  ⚠ WIDENING
+      block → redact
+  ~ reach:hr@restricted  ⚠ WIDENING
+      local-large, local-small → local-large, local-small, gpt-4o
+  - tool:create_ticket.requires_approval
+      true → false  ⚠ WIDENING
+  - quota:daily_token_budget
+      200000 → 50000
+
+2 widening, 1 narrowing — REVIEW REQUIRED
+```
+
+CI runs it on every pull request with `--fail-on-widening`.
+
+### `replay` — why did it answer that?
+
+Every trace stores the question, the principal, the retrieved chunk ids, the prompt hash and the
+exact configuration (by fingerprint). Replay re-runs it:
+
+```bash
+$ chatbot replay tr_1ed812265ed6
+replay tr_1ed812265ed6   (assistant=hr)
+  config     stored snapshot 49f5971dfabb
+
+  model      local-large → local-large
+  prompt     ae17cb1b… → 28d97049…   CHANGED
+  chunks     4 → 1   overlap 25%
+  answer     similarity 0.93
+
+verdict: BEHAVIOUR CHANGED
+```
+
+Point it at a candidate config (`--against assistants/hr-v2.yaml`) or a different model
+(`--model gpt-4o-mini`) and the diff tells you whether the change moved retrieval, the prompt, or
+the answer. Pinning a model still respects the data class: replaying a `restricted` question onto
+a cloud model is refused.
+
+### `ledger` — what left the boundary
+
+```bash
+$ chatbot ledger --tenant acme
+month    tenant     assistant    model          boundary  class      req  egress_tok
+2026-12  acme       hr           gpt-4o-mini    external  internal     1         503
+2026-12  acme       hr           local-large    on_prem   -            5           0
+
+external egress: 503 tokens over 1 request(s) — by class: {'internal': 503}
+restricted egress: 0 tokens → OK
+```
+
+`restricted egress: 0` is not a coincidence and not a policy the ledger enforces — it is a
+consequence of the router refusing to send `restricted` data to an `external` provider. The ledger
+is the proof. A non-zero value is an incident, and the command exits non-zero.
+
 
 ## Quickstart
 
@@ -178,6 +264,9 @@ from a filename is how a platform starts leaking.
 | Guardrails | `guardrails/` | `check(text, **ctx) -> GuardResult` |
 | Model gateway | `gateway/` | OpenAI-compatible `complete()` |
 | Config registry | `control/registry.py` | versioned YAML → `AssistantConfig` + fingerprint |
+| Policy engine | `control/policy.py` | `evaluate(surface, requirements) -> PolicyReport` |
+| Replay | `control/replay.py` | `replay(trace_id, config?, model?) -> ReplayReport` |
+| Egress ledger | `control/ledger.py` | `summary(tenant?, month?) -> dict` (non-zero exit on violation) |
 | Eval harness | `control/eval.py` | `run(cases) -> EvalReport` (non-zero exit on regression) |
 | Observability | `control/observability.py` | one row per request: model, chunks, flags, tokens, latency |
 
@@ -212,7 +301,7 @@ Being explicit beats being vague:
 ```bash
 make test      # pytest
 make lint      # ruff
-make gate      # ingest + eval, exactly what CI runs
+make gate      # config-check + ingest + policy test + eval, exactly what CI runs
 ```
 
 ## License
