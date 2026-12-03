@@ -70,7 +70,7 @@ routing:
 require_scopes: [internal, restricted]
 
 quota:
-  daily_token_budget: 200000
+  daily_token_budget: 500000
   request_token_limit: 8000
 
 # Development principals. In production this block is absent and the API expects
