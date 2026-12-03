@@ -52,12 +52,18 @@ jobs:
       - name: Policy test
         run: chatbot policy test --config platform.yaml
 
+      # Every matrix entry runs the gate; only one posts the comment. Four jobs
+      # racing to POST would eventually produce four identical comments.
+      - name: Policy diff (gate)
+        if: github.event_name == 'pull_request' && matrix.python-version != '3.12'
+        run: chatbot policy diff --base "origin/${{ github.base_ref }}" --fail-on-widening
+
       # On a PR, prove the change does not widen the security surface and post
       # the result as a sticky comment. The script exits non-zero on widening,
       # so the check still blocks — the comment is for the human, the exit code
       # is for the merge button.
       - name: Policy diff (PR comment)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.python-version == '3.12'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
