@@ -11,6 +11,7 @@ silently treated as a query parameter (HTTP 422 "field required").
 
 from typing import Any
 
+from .. import __version__
 from ..channels.base import CliChannel
 from ..errors import (
     AuthError,
@@ -34,7 +35,7 @@ def create_app(platform: Platform):
 
     app = FastAPI(
         title="chatbot-platform",
-        version="0.1.0",
+        version=__version__,
         description="Centralized chatbot platform: gateway, RAG with in-query ACL, guardrails, approvals.",
     )
     app.state.platform = platform
@@ -101,7 +102,7 @@ def create_app(platform: Platform):
     # -- routes ---------------------------------------------------------
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
-        return {"status": "ok", "version": "0.1.0", "knowledge": platform.store.count()}
+        return {"status": "ok", "version": __version__, "knowledge": platform.store.count()}
 
     @app.get("/v1/assistants")
     def list_assistants(principal: Principal = Depends(get_principal)) -> list[dict]:
