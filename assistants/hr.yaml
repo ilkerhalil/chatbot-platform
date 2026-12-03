@@ -1,7 +1,7 @@
 id: hr
 name: İnsan Kaynakları Asistanı
 description: İzin, yan hak ve personel süreçleri hakkında kaynaklı yanıt verir.
-version: 1
+version: 2
 owner: ik@example.com
 
 # `internal`: bu asistanın yanıtı bulut modeline gidebilir. Retrieval sırasında
@@ -28,7 +28,7 @@ guardrails:
   pii_mode: redact
   block_injection: true
   require_citations: true
-  min_grounding: 0.10
+  min_grounding: 0.12
   block_on_citation_failure: false
   max_input_tokens: 6000
   max_output_tokens: 400
