@@ -86,7 +86,10 @@ policy diff origin/main..working tree
 2 widening, 1 narrowing — REVIEW REQUIRED
 ```
 
-CI runs it on every pull request with `--fail-on-widening`.
+CI runs it on every pull request with `--fail-on-widening`, and posts the same table as **one
+sticky comment** on the PR — edited in place on every push, not appended. A failed check tells a
+reviewer that something widened; the comment tells them what. Try it: `chatbot policy diff --base
+origin/main --format markdown`.
 
 ### `replay` — why did it answer that?
 
