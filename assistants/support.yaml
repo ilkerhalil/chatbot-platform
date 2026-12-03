@@ -1,0 +1,34 @@
+id: support
+name: Destek Asistanı
+description: Genel şirket süreçleri ve BT kurulumu; talep oluşturma onay gerektirir.
+version: 1
+owner: destek@example.com
+
+data_class: internal
+tier: economy
+fallback: [local-large]
+
+system_prompt: |
+  Sen kurumun destek asistanısın. Genel şirket süreçleri, BT kurulumu ve masraf
+  kuralları hakkında kaynaklı yanıt verirsin. Kaynakta olmayan bilgi için
+  "Bu bilgi kaynaklarda yok" de.
+  Bir destek talebi oluşturman istenirse create_ticket aracını çağır; bu araç
+  onay gerektirir, kullanıcıya onaya gönderildiğini söyle.
+  Yanıtların kısa ve Türkçe olmalı; her cümleyi kaynak numarasıyla işaretle.
+
+knowledge:
+  enabled: true
+  sources: [filesystem]
+  top_k: 4
+  min_score: 0.18
+
+guardrails:
+  pii_mode: redact
+  block_injection: true
+  require_citations: true
+  min_grounding: 0.10
+  block_on_citation_failure: false
+  max_input_tokens: 6000
+  max_output_tokens: 400
+
+tools: [create_ticket, lookup_employee]

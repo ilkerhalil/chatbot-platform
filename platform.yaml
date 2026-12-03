@@ -1,0 +1,94 @@
+# Demo platform configuration — the single file that wires every layer.
+#
+# Nothing here is provider-specific except `providers`: point `local` at any
+# OpenAI-compatible server (vLLM, TGI, Ollama, llama.cpp) and the platform runs
+# unchanged. `--offline` swaps every provider for the deterministic fake client,
+# which is how CI runs without a GPU.
+
+name: demo-platform
+db_path: var/chatbot.db
+store_questions: true
+
+assistants_dir: assistants
+
+knowledge:
+  root: knowledge
+  source_name: filesystem
+  max_chars: 400
+  overlap: 80
+
+# `data_scope` decides reachability, not preference: a model that does not list
+# `restricted` can never be selected for a request that touches restricted data.
+models:
+  - name: local-small
+    provider: local
+    tier: economy
+    data_scope: [public, internal, restricted]
+    context_window: 32768
+    description: fast local model for routing and short answers
+  - name: local-large
+    provider: local
+    tier: standard
+    data_scope: [public, internal, restricted]
+    context_window: 32768
+    description: main local model for grounded answers
+  - name: gpt-4o-mini
+    provider: openai
+    tier: standard
+    data_scope: [public, internal]
+    context_window: 128000
+    price_input_per_1m: 0.15
+    price_output_per_1m: 0.60
+  - name: gpt-4o
+    provider: openai
+    tier: reasoning
+    data_scope: [public, internal]
+    context_window: 128000
+    price_input_per_1m: 2.50
+    price_output_per_1m: 10.00
+
+providers:
+  local:
+    base_url: http://127.0.0.1:8000/v1
+    api_key_env: LOCAL_LLM_KEY
+    timeout: 120
+  openai:
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    timeout: 60
+
+routing:
+  fallback: [local-large]
+
+# Every class listed here must have at least one model, or config-check fails.
+require_scopes: [internal, restricted]
+
+quota:
+  daily_token_budget: 200000
+  request_token_limit: 8000
+
+# Development principals. In production this block is absent and the API expects
+# an OIDC/JWT validator instead (see docs/architecture.md).
+tokens:
+  dev-admin:
+    user_id: admin
+    tenant: acme
+    roles: [admin, approver, user]
+    groups: [hr, managers]
+    clearance: restricted
+  dev-hr:
+    user_id: hr-user
+    tenant: acme
+    roles: [user]
+    groups: [hr]
+    clearance: internal
+  dev-sales:
+    user_id: sales-user
+    tenant: acme
+    roles: [user]
+    groups: [sales]
+    clearance: internal
+
+eval:
+  golden: evals/golden.yaml
+  min_pass_rate: 0.9

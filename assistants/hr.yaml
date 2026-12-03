@@ -1,0 +1,36 @@
+id: hr
+name: İnsan Kaynakları Asistanı
+description: İzin, yan hak ve personel süreçleri hakkında kaynaklı yanıt verir.
+version: 1
+owner: ik@example.com
+
+# `internal`: bu asistanın yanıtı bulut modeline gidebilir. Retrieval sırasında
+# `restricted` bir belge gelirse etkin sınıf yükselir ve yönlendirme otomatik
+# olarak yalnızca restricted kapsamlı modellere düşer.
+data_class: internal
+tier: standard
+fallback: [local-large]
+
+system_prompt: |
+  Sen kurumun İnsan Kaynakları asistanısın. Yalnızca sana verilen kaynaklara
+  dayanarak yanıt verirsin. Kaynakta olmayan bir bilgi sorulursa tahmin etme,
+  "Bu bilgi kaynaklarda yok" de ve İK ile iletişime geçilmesini öner.
+  Yanıtların kısa, madde işaretli ve Türkçe olmalı. Her cümleyi kaynak numarasıyla
+  işaretle. Kişisel veri (TC kimlik no, telefon, IBAN) paylaşma.
+
+knowledge:
+  enabled: true
+  sources: [filesystem]
+  top_k: 4
+  min_score: 0.18
+
+guardrails:
+  pii_mode: redact
+  block_injection: true
+  require_citations: true
+  min_grounding: 0.10
+  block_on_citation_failure: false
+  max_input_tokens: 6000
+  max_output_tokens: 400
+
+tools: [lookup_employee]

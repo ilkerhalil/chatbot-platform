@@ -1,0 +1,27 @@
+# Local stack. `docker compose up --build` then curl localhost:8080/healthz
+#
+# The `ollama` service is optional and commented out; point `providers.local` at
+# it (http://ollama:11434/v1) to run against a real model instead of the
+# deterministic fake provider.
+services:
+  chatbot:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - chatbot-data:/app/var
+    environment:
+      # Remove `--offline` from the command to use a real provider.
+      LOCAL_LLM_KEY: ""
+      OPENAI_API_KEY: ""
+    restart: unless-stopped
+
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   ports: ["11434:11434"]
+  #   volumes: ["ollama-models:/root/.ollama"]
+  #   restart: unless-stopped
+
+volumes:
+  chatbot-data:
+  # ollama-models:
