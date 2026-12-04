@@ -43,6 +43,10 @@ feeds it (dashed arrows: configuration in, eval verdict out).
 Full write-up, including what is deliberately *not* implemented: [`docs/architecture.md`](docs/architecture.md).
 The governance layer (policy, replay, ledger) is documented in [`docs/governance.md`](docs/governance.md).
 
+Retrieval quality is measured rather than asserted: [`bench/`](bench/README.md) runs 40 Turkish
+queries over 71 documents across five tokenization configs, with paired bootstrap confidence
+intervals (and it found three defects the demo corpus could not show).
+
 ## Governance — the part that makes it different
 
 Most stacks stop at "it answers". These six commands answer what an institution actually gets
