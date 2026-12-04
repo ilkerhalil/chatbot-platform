@@ -1,0 +1,99 @@
+# Turkish retrieval gold set — 40 queries over the 71-document Wikipedia corpus.
+#
+# Construction rules, because a retrieval benchmark is only as good as its labels:
+#
+# 1. A query is written by looking at the gold document, never copied from it — otherwise the
+#    benchmark measures string matching against the title.
+# 2. `answer` is a phrase that MUST occur in the gold document. `bench/run.py --verify` asserts
+#    this, so a label that the corpus cannot support fails loudly instead of quietly inflating
+#    recall.
+# 3. `out_of_scope` queries have no gold document: the correct behaviour is to retrieve nothing
+#    above the relevance floor and let the assistant abstain.
+#
+# type: exact | paraphrase | typo | ascii | ambiguous | out_of_scope
+
+version: 1
+
+queries:
+  # --- plain paraphrase -----------------------------------------------------
+  - { id: q01, type: paraphrase, query: "paranın satın alma gücünü düşüren genel fiyat artışı",
+      gold: "Enflasyon", answer: "fiyatlarındaki genel artış" }
+  - { id: q02, type: paraphrase, query: "devletin vatandaştan karşılıksız topladığı para",
+      gold: "Vergi", answer: "karşılıksız bir ödemedir" }
+  - { id: q03, type: paraphrase, query: "kazanç yükseldikçe oranı da yükselen vergi",
+      gold: "Aşamalı vergi", answer: "vergi oranının da arttığı" }
+  - { id: q04, type: paraphrase, query: "işçi hakları ve çalışma şartlarını inceleyen hukuk dalı",
+      gold: "İş hukuku", answer: "çalışma koşulları" }
+  - { id: q05, type: paraphrase, query: "egemenlik haklarının devlete verilmesini belirleyen sözleşme",
+      gold: "Anayasa", answer: "toplumsal sözleşme" }
+  - { id: q06, type: paraphrase, query: "idarenin örgütlenmesine ilişkin kuralları koyan hukuk dalı",
+      gold: "İdare hukuku", answer: "idarenin faaliyet ve örgütlenmesine" }
+  - { id: q07, type: paraphrase, query: "riskler gerçekleşince doğan zararı karşılayan mali araç",
+      gold: "Sigorta", answer: "zararları gidermek" }
+  - { id: q08, type: paraphrase, query: "güneş rüzgar ve jeotermal gibi sürekli yenilenen kaynaklar",
+      gold: "Yenilenebilir enerji", answer: "jeotermal" }
+  - { id: q09, type: paraphrase, query: "atomun çekirdeğinden elde edilen enerji türü",
+      gold: "Nükleer enerji", answer: "atomun çekirdeğinden" }
+  - { id: q10, type: paraphrase, query: "kullanım dışı atıkların ham madde olarak tekrar kullanımı",
+      gold: "Geri dönüşüm", answer: "ham madde olarak tekrar" }
+  - { id: q11, type: paraphrase, query: "veriden öğrenip görülmeyen veriye genelleşen yöntemler",
+      gold: "Makine öğrenimi", answer: "görünmeyen verilere" }
+  - { id: q12, type: paraphrase, query: "donanım ile kullanıcı arasında aracılık eden yazılım",
+      gold: "İşletim sistemi", answer: "kullanıcı arasında" }
+  - { id: q13, type: paraphrase, query: "aritmetik ve mantık işlemlerini otomatik yürüten makine",
+      gold: "Bilgisayar", answer: "aritmetik veya mantıksal" }
+  - { id: q14, type: paraphrase, query: "tüketici anlaşmazlıklarında ilk başvurulan merci",
+      gold: "Tüketici hakem heyeti", answer: "ilk mercidir" }
+  - { id: q15, type: paraphrase, query: "bir şehir ölçeğinde kurulan bilgisayar ağı",
+      gold: "Metropol alan ağı", answer: "bir şehir veya geniş bir yerleşkede" }
+
+  # --- discriminating between near-duplicate documents ----------------------
+  - { id: q16, type: ambiguous, query: "evrenin erken döneminde uzayın üstel genişlemesi",
+      gold: "Enflasyon (kozmoloji)", answer: "üstsel genişlemesiyle" }
+  - { id: q17, type: ambiguous, query: "Türkiye ekonomisinde süregelen yapısal fiyat sorunu",
+      gold: "Türkiye'de enflasyon", answer: "sürekli yapısal problemlerden" }
+  - { id: q18, type: ambiguous, query: "banknot basan ve hükümetin para politikasını yürüten kurum",
+      gold: "Türkiye Cumhuriyet Merkez Bankası", answer: "banknot ihraç eden" }
+  - { id: q19, type: ambiguous, query: "2006 yılında SSK ve Bağ-Kur'un birleşmesiyle kurulan kurum",
+      gold: "Sosyal Güvenlik Kurumu", answer: "Bağ-Kur" }
+  - { id: q20, type: ambiguous, query: "kuantum mekaniği özelliklerini kullanan şifreleme",
+      gold: "Kuantum kriptografi", answer: "kuantum mekaniği" }
+  - { id: q21, type: ambiguous, query: "finansal kayıpları önlemek için kullanılan şifreleme",
+      gold: "Finansal kriptografi", answer: "finansal kayıpların" }
+  - { id: q22, type: ambiguous, query: "DNA bilgilerini saklamak için tasarlanmış veri deposu",
+      gold: "DNA veritabanı", answer: "DNA bilgilerini saklamak" }
+  - { id: q23, type: ambiguous, query: "kullanım ömrü biten pillerin ekonomiye kazandırılması",
+      gold: "Pil geri dönüşümü", answer: "ekonomiye tekrar kazandırılması" }
+  - { id: q24, type: ambiguous, query: "ürün güvenliğinden sorumlu bağımsız ABD kurumu",
+      gold: "Tüketici Ürün Güvenliği Kurumu", answer: "Consumer Product Safety" }
+  - { id: q25, type: ambiguous, query: "Kuzey Kıbrıs'ta faaliyet gösteren kooperatif bankası",
+      gold: "Kıbrıs Türk Kooperatif Merkez Bankası", answer: "kooperatif bankası" }
+  - { id: q26, type: ambiguous, query: "2000 yılında çıkarılan tarım satış kooperatifleri kanunu",
+      gold: "Tarım Satış Kooperatifleri Yasası", answer: "4572" }
+  - { id: q27, type: ambiguous, query: "2009 yılında Kopenhag'da düzenlenen iklim zirvesi",
+      gold: "2009 Birleşmiş Milletler İklim Değişikliği Konferansı", answer: "Kopenhag" }
+  - { id: q28, type: ambiguous, query: "iklim değişikliği konusunda hükümetlerarası panel",
+      gold: "Hükûmetlerarası İklim Değişikliği Paneli", answer: "Intergovernmental Panel on Climate Change" }
+  - { id: q29, type: ambiguous, query: "robot yazılımı geliştirenler için işletim sistemi",
+      gold: "Robot İşletim Sistemi", answer: "robot yazılımı geliştiricileri" }
+  - { id: q30, type: ambiguous, query: "makine öğrenimini otomatikleştiren süreç",
+      gold: "Otomatik makine öğrenimi", answer: "otomatikleştirme sürecidir" }
+
+  # --- typos and diacritic-free typing (the Turkish reality) ----------------
+  - { id: q31, type: typo, query: "enflasyonn nedir",
+      gold: "Enflasyon", answer: "fiyatlarındaki genel artış" }
+  - { id: q32, type: typo, query: "kriptoğrafi nedir",
+      gold: "Kriptografi", answer: "Eski Yunancadan" }
+  - { id: q33, type: ascii, query: "is hukuku calisma kosullari",
+      gold: "İş hukuku", answer: "çalışma koşulları" }
+  - { id: q34, type: ascii, query: "sosyal guvenlik kurumu bagkur",
+      gold: "Sosyal Güvenlik Kurumu", answer: "Bağ-Kur" }
+  - { id: q35, type: ascii, query: "yenilenebilir enerji jeotermal",
+      gold: "Yenilenebilir enerji", answer: "jeotermal" }
+
+  # --- out of scope: the correct answer is "not in the sources" -------------
+  - { id: q36, type: out_of_scope, query: "şirket aracı kullanım politikası" }
+  - { id: q37, type: out_of_scope, query: "yıllık izin kaç gün" }
+  - { id: q38, type: out_of_scope, query: "2024 asgari ücret ne kadar" }
+  - { id: q39, type: out_of_scope, query: "python listesi nasıl sıralanır" }
+  - { id: q40, type: out_of_scope, query: "kan grubu uyumu nasıl belirlenir" }
